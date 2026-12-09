@@ -341,7 +341,7 @@ impl MachineCore for Sg1000Runtime {
     fn display(&self) -> Option<Display> {
         Display::television_for_region(
             self.profile().region,
-            f64::from(common_sega_sg_1000::PAL_VDP_CRYSTAL_HZ) / 2.0,
+            f64::from(emu198x_common_sega_sg_1000::PAL_VDP_CRYSTAL_HZ) / 2.0,
             emu198x_ti_tms9918::NTSC_DOT_CLOCK_HZ,
         )
     }

@@ -1,11 +1,11 @@
 //! Closed dispatch between fixed console configurations.
 use crate::Model;
-use common_sega_sg_1000::{ControllerState, IoEvent, Sg1000};
+use emu198x_common_sega_sg_1000::{ControllerState, IoEvent, Sg1000};
 use emu198x_zilog_z80::{Z80, Z80Stepper};
 pub enum Sg1000Machine {
-    Ntsc(machine_sega_sg_1000_ntsc::Sg1000),
-    Pal(machine_sega_sg_1000_pal::Sg1000),
-    Ii(machine_sega_sg_1000_ii_ntsc::Sg1000),
+    Ntsc(emu198x_machine_sega_sg_1000_ntsc::Sg1000),
+    Pal(emu198x_machine_sega_sg_1000_pal::Sg1000),
+    Ii(emu198x_machine_sega_sg_1000_ii_ntsc::Sg1000),
 }
 impl Sg1000Machine {
     pub fn machine_id(&self) -> &'static str {
@@ -17,18 +17,24 @@ impl Sg1000Machine {
     }
     pub(crate) fn new(model: Model, cart: Vec<u8>) -> Self {
         match model {
-            Model::Sg1000Ntsc => Self::Ntsc(machine_sega_sg_1000_ntsc::Sg1000::new(cart)),
-            Model::Sg1000Pal => Self::Pal(machine_sega_sg_1000_pal::Sg1000::new(cart)),
-            Model::Sg1000IiNtsc => Self::Ii(machine_sega_sg_1000_ii_ntsc::Sg1000::new(cart)),
+            Model::Sg1000Ntsc => Self::Ntsc(emu198x_machine_sega_sg_1000_ntsc::Sg1000::new(cart)),
+            Model::Sg1000Pal => Self::Pal(emu198x_machine_sega_sg_1000_pal::Sg1000::new(cart)),
+            Model::Sg1000IiNtsc => {
+                Self::Ii(emu198x_machine_sega_sg_1000_ii_ntsc::Sg1000::new(cart))
+            }
         }
     }
     pub(crate) fn from_state(model: Model, state: Sg1000) -> Result<Self, String> {
         Ok(match model {
-            Model::Sg1000Ntsc => Self::Ntsc(machine_sega_sg_1000_ntsc::Sg1000::from_state(state)?),
-            Model::Sg1000Pal => Self::Pal(machine_sega_sg_1000_pal::Sg1000::from_state(state)?),
-            Model::Sg1000IiNtsc => {
-                Self::Ii(machine_sega_sg_1000_ii_ntsc::Sg1000::from_state(state)?)
+            Model::Sg1000Ntsc => Self::Ntsc(emu198x_machine_sega_sg_1000_ntsc::Sg1000::from_state(
+                state,
+            )?),
+            Model::Sg1000Pal => {
+                Self::Pal(emu198x_machine_sega_sg_1000_pal::Sg1000::from_state(state)?)
             }
+            Model::Sg1000IiNtsc => Self::Ii(
+                emu198x_machine_sega_sg_1000_ii_ntsc::Sg1000::from_state(state)?,
+            ),
         })
     }
     pub(crate) fn state(&self) -> &Sg1000 {

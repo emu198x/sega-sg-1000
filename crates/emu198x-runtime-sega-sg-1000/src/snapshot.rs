@@ -5,7 +5,7 @@
 //! that cold-booted from the cart. Mirrors the Game Boy / Jupiter Ace shape: a
 //! borrowing envelope for encode (no clone), an owning envelope for decode.
 
-use common_sega_sg_1000::Sg1000;
+use emu198x_common_sega_sg_1000::Sg1000;
 use emu198x_shell::{MachineCore, MachineError, MachineTime};
 use serde::{Deserialize, Serialize};
 
@@ -86,9 +86,9 @@ pub(crate) fn decode(runtime: &mut Sg1000Runtime, bytes: &[u8]) -> Result<(), Ma
     let machine = snapshot.machine;
     if let Some(machine) = &machine {
         let region = if runtime.model() == crate::Model::Sg1000Pal {
-            common_sega_sg_1000::Sg1000Region::Pal
+            emu198x_common_sega_sg_1000::Sg1000Region::Pal
         } else {
-            common_sega_sg_1000::Sg1000Region::Ntsc
+            emu198x_common_sega_sg_1000::Sg1000Region::Ntsc
         };
         machine
             .validate_board(region)

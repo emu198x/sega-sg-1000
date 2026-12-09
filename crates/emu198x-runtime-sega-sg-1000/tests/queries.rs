@@ -4,8 +4,8 @@
 //! generic `query` surface. A small synthetic cartridge makes the machine
 //! debuggable without an external ROM.
 
+use emu198x_runtime_sega_sg_1000::{Model, Sg1000Runtime, Sg1000SessionQueryProvider};
 use emu198x_shell::SessionQueryProvider;
-use runtime_sega_sg_1000::{Model, Sg1000Runtime, Sg1000SessionQueryProvider};
 
 fn loaded() -> Sg1000Runtime {
     Sg1000Runtime::new(Model::Sg1000Ntsc, vec![0u8; 1024])

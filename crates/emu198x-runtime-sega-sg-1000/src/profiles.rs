@@ -45,7 +45,7 @@ impl Model {
     pub const fn frame_ticks(self) -> u64 {
         match self {
             Self::Sg1000Ntsc | Self::Sg1000IiNtsc => 228 * 262,
-            Self::Sg1000Pal => common_sega_sg_1000::Sg1000Region::Pal.frame_ticks(),
+            Self::Sg1000Pal => emu198x_common_sega_sg_1000::Sg1000Region::Pal.frame_ticks(),
         }
     }
 

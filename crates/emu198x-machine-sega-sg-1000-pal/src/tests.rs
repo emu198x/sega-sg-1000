@@ -1,5 +1,5 @@
 use super::*;
-use common_sega_sg_1000::{Sg1000 as Raw, Sg1000Region};
+use emu198x_common_sega_sg_1000::{Sg1000 as Raw, Sg1000Region};
 fn cartridge(active: bool) -> Vec<u8> {
     let mut rom = vec![0x76; 8192];
     rom[..3].copy_from_slice(&[0xc3, 0, 1]);

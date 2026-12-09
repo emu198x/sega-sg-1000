@@ -1,8 +1,8 @@
+use emu198x_runtime_sega_sg_1000::{Model, Sg1000Runtime};
 use emu198x_shell::{
     HostIo, MachineCore, MachineError, MediaImage, MediaKind, MediaSet, NullAudioSink,
     NullFrameSink, NullTraceSink, ResetKind,
 };
-use runtime_sega_sg_1000::{Model, Sg1000Runtime};
 const LIMIT: usize = 49152;
 fn runtime(model: Model) -> Sg1000Runtime {
     Sg1000Runtime::blank(model)

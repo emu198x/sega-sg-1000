@@ -19,7 +19,7 @@
 //! prefix and no conditional path — if `NOP` is right the clock division
 //! is right, and if it is wrong nothing else can be.
 
-use common_sega_sg_1000::{Sg1000, Sg1000Region};
+use emu198x_common_sega_sg_1000::{Sg1000, Sg1000Region};
 use emu198x_zilog_z80::Z80Stepper;
 
 /// Zilog `NOP`: one `M1` fetch, four T-states.

@@ -1,7 +1,7 @@
 //! Fixture-free proof that the SG-1000 boots.
 //!
 //! Companion to the Master System and Game Gear tests in
-//! `machine-sega-master-system`. The SG-1000 also declares no firmware, so
+//! `emu198x-machine-sega-master-system`. The SG-1000 also declares no firmware, so
 //! a cartridge is all it needs and the claim can be checked on every push.
 //!
 //! Its TMS9918 has no colour memory: the backdrop is an index into a
@@ -12,7 +12,7 @@
 
 use std::path::PathBuf;
 
-use common_sega_sg_1000::{Sg1000, Sg1000Region};
+use emu198x_common_sega_sg_1000::{Sg1000, Sg1000Region};
 
 /// TMS9918 palette entry 15.
 const WHITE: u32 = 0xFFFF_FFFF;

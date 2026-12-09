@@ -19,7 +19,7 @@ fn malformed_board_and_phase_fail_before_mutating_time_or_cartridge() {
                     .pop();
             }
         }
-        let machine: common_sega_sg_1000::Sg1000 =
+        let machine: emu198x_common_sega_sg_1000::Sg1000 =
             serde_json::from_value(value).expect("forged state");
         let bytes = postcard::to_allocvec(&Sg1000RuntimeSnapshotRefV3 {
             version: 6,

@@ -1,6 +1,6 @@
 //! Host clock and captured audio must describe the same elapsed time.
+use emu198x_runtime_sega_sg_1000::{Model, Sg1000Runtime};
 use emu198x_shell::{AudioCapture, HostIo, MachineCore, MachineTime, NullFrameSink, NullTraceSink};
-use runtime_sega_sg_1000::{Model, Sg1000Runtime};
 #[test]
 fn declared_clock_and_audio_rate_agree_for_every_region() {
     for model in [Model::Sg1000Ntsc, Model::Sg1000Pal] {

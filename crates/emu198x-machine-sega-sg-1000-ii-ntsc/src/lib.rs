@@ -1,5 +1,5 @@
 //! Fixed sega-sg-1000-ii-ntsc configuration. Later PCB/chip populations are unqualified.
-use common_sega_sg_1000::{
+use emu198x_common_sega_sg_1000::{
     Sg1000Region,
     owner::{Configuration, Sg1000Core},
 };

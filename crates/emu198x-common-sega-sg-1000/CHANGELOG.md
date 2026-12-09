@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- First release under the `emu198x-common-sega-sg-1000` name. Until now the crate was
+  `common-sega-sg-1000`, versioned with the Emu198x suite and unpublished.
+
 ### Fixed
 
 - Package descriptions advertise SG-1000 hardware only. The SC-3000 keyboard

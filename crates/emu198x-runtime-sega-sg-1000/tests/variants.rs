@@ -1,6 +1,6 @@
 //! Synthetic images verify cold-boot state, cartridge mapping and regional pacing.
+use emu198x_runtime_sega_sg_1000::{Model, Sg1000Runtime};
 use emu198x_shell::{FamilyRuntime, FirmwareSet, HeadlessSession, MachineTime, ResetKind};
-use runtime_sega_sg_1000::{Model, Sg1000Runtime};
 
 #[test]
 fn catalogue_round_trips_and_declares_switching() {
