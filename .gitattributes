@@ -1,0 +1,4 @@
+# Carried from emu198x/emu198x's .gitattributes with these paths.
+test-data/sega-sg-1000/board-v5/*.state binary
+test-data/sega-sg-1000/board-v5/*.output binary
+/test-data/sega/synthetic-cart/*.sg binary
