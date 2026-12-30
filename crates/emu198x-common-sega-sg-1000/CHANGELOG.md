@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.5](https://github.com/emu198x/sega-sg-1000/compare/emu198x-common-sega-sg-1000-v0.53.4...emu198x-common-sega-sg-1000-v0.53.5) - 2026-12-30
+
+### Performance
+
+- run the SG-1000 with about a quarter less processor time
+
 ## [0.53.4](https://github.com/emu198x/sega-sg-1000/compare/emu198x-common-sega-sg-1000-v0.53.3...emu198x-common-sega-sg-1000-v0.53.4) - 2026-12-22
 
 ### Fixed
