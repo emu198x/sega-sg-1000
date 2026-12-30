@@ -15,3 +15,8 @@ These fixtures preserve current v5 behaviour, including the known PAL
 clock/audio mismatch. They are compatibility evidence, not a hardware oracle.
 Any approved PAL timing correction must preserve the original bytes as
 rejection/legacy evidence rather than regenerate them to hide the change.
+
+The four NTSC files were re-recorded for emu198x-ti-sn76489 0.1.3, which keeps
+only the newest frame of the per-channel samples that nothing here takes. The
+recording used the machine code from before the Z80 ran ahead. Those four lists
+are the only bytes that changed: video, audio and clocks are as first captured.

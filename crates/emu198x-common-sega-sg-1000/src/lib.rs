@@ -265,8 +265,9 @@ impl Sg1000 {
     pub fn run_native_frame(&mut self) -> (u64, bool) {
         let start = self.cpu_tstates;
         self.native_frame_ready = false;
-        while !self.native_frame_ready && self.cpu_tstates - start < 2 * self.tstates_per_frame {
-            self.tick_tstate();
+        let limit = start + 2 * self.tstates_per_frame;
+        while !self.native_frame_ready && self.cpu_tstates < limit {
+            self.run_ahead(limit - self.cpu_tstates);
         }
         if self.native_frame_ready {
             self.frame_count += 1;
@@ -277,7 +278,7 @@ impl Sg1000 {
     pub fn run_frame(&mut self) -> u64 {
         let target = self.cpu_tstates + self.tstates_per_frame;
         while self.cpu_tstates < target {
-            self.tick_tstate();
+            self.run_ahead(target - self.cpu_tstates);
         }
         self.frame_count += 1;
         self.tstates_per_frame
@@ -292,8 +293,63 @@ impl Sg1000 {
         self.advance_tstates(1);
     }
 
-    fn handle_bus(&mut self) {
-        match self.cpu.bus_request() {
+    /// Advance up to `limit` T-states, and at least one: the Z80 alone until
+    /// the VDP could interrupt it or finish a frame, or until it uses a port.
+    /// The chips then catch up with it. The result is the same as that many
+    /// [`Self::tick_tstate`]s.
+    fn run_ahead(&mut self, limit: u64) {
+        let quiet = self.quiet_tstates().min(limit);
+        if quiet == 0 || self.cadence_hc % 2 != 0 {
+            self.tick_tstate();
+            return;
+        }
+        // The interrupt cannot change before the chips catch up.
+        self.feed_interrupt_pins();
+        for half_cycle in 0..2 * quiet {
+            self.cpu.tick();
+            let request = self.cpu.bus_request();
+            if matches!(request, Some(BusOp::IoRead | BusOp::IoWrite)) {
+                self.catch_up(half_cycle);
+                self.handle_bus(request);
+                // The rest of this T-state, as the cadence has it.
+                self.tick_chips_halfcycle();
+                self.cadence_hc += 1;
+                if half_cycle % 2 == 0 {
+                    self.advance_halfcycles(1);
+                } else {
+                    self.tick_chips();
+                }
+                return;
+            }
+            self.handle_bus(request);
+        }
+        self.catch_up(2 * quiet);
+    }
+
+    /// How many T-states can pass before the one in which the VDP could
+    /// interrupt or finish a frame.
+    fn quiet_tstates(&self) -> u64 {
+        let (numerator, denominator) = self.region.dot_ratio();
+        // The half-cycle that gives the VDP its last quiet dot, and one more.
+        let dots = u64::from(self.vdp.quiet_dots()) + 1;
+        let phase = dots * u64::from(denominator) - u64::from(self.vdp_phase);
+        (phase.div_ceil(u64::from(numerator)) - 1) / 2
+    }
+
+    /// Bring the chips up to the Z80, `half_cycles` ahead of them.
+    fn catch_up(&mut self, half_cycles: u64) {
+        let (numerator, denominator) = self.region.dot_ratio();
+        let phase = u64::from(self.vdp_phase) + half_cycles * u64::from(numerator);
+        self.vdp_phase = (phase % u64::from(denominator)) as u32;
+        self.native_frame_ready |= self.vdp.run((phase / u64::from(denominator)) as u32);
+        let tstates = (half_cycles / 2) as u32;
+        self.psg.run(tstates);
+        self.cpu_tstates += u64::from(tstates);
+        self.cadence_hc += half_cycles;
+    }
+
+    fn handle_bus(&mut self, request: Option<BusOp>) {
+        match request {
             Some(BusOp::MemRead) => {
                 self.cpu.data_in = self.mem_read(self.cpu.addr);
             }
@@ -501,7 +557,8 @@ impl Z80Machine for Sg1000 {
     fn tick_cpu_and_bus(&mut self) {
         // 3. CPU half-cycle tick + pin-driven bus inspection.
         self.cpu.tick();
-        self.handle_bus();
+        let request = self.cpu.bus_request();
+        self.handle_bus(request);
     }
 
     fn tick_chips_halfcycle(&mut self) {
@@ -709,6 +766,149 @@ mod tests {
             sys.run_frame();
         }
         assert_eq!(sys.frame_count(), 60);
+    }
+
+    /// Run two machines through the same random program: one with
+    /// [`Sg1000::run_ahead`], one stepping every chip.
+    #[test]
+    fn running_ahead_matches_stepping_every_chip() {
+        let (mut frames, mut interrupts, mut heard) = (0, 0, 0);
+        for seed in 1..=12_u64 {
+            let mut state = 0x5EED_3713 * seed;
+            let mut rng = move |n: u64| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 20) % n
+            };
+            let region = [Sg1000Region::Ntsc, Sg1000Region::Pal][seed as usize % 2];
+            let (f, i, h) = race(seed, &mut rng, region);
+            frames += f;
+            interrupts += i;
+            heard += h;
+        }
+        assert!(
+            frames > 60 && interrupts > 120 && heard > 10_000,
+            "too little: {frames} frames, {interrupts} interrupts, {heard} samples"
+        );
+    }
+
+    /// How much happened: frames, interrupts and samples that were not silent.
+    fn race(
+        seed: u64,
+        rng: &mut impl FnMut(u64) -> u64,
+        region: Sg1000Region,
+    ) -> (u32, u32, usize) {
+        let (mut frames, mut heard) = (0, 0);
+        let rom = random_rom(rng);
+        let make = || Sg1000::new(rom.clone(), region);
+        let (mut ahead, mut stepped) = (make(), make());
+        for turn in 0..900 {
+            let limit = [1 + rng(8), 1 + rng(300), 1 + rng(9_000)][rng(3) as usize];
+            let target = ahead.cpu_tstates + limit;
+            if rng(8) == 0 {
+                ahead.pause_pressed = !ahead.pause_pressed;
+                stepped.pause_pressed = ahead.pause_pressed;
+            }
+            ahead.native_frame_ready = false;
+            stepped.native_frame_ready = false;
+            while ahead.cpu_tstates < target && !ahead.native_frame_ready {
+                ahead.run_ahead(target - ahead.cpu_tstates);
+            }
+            while stepped.cpu_tstates < target && !stepped.native_frame_ready {
+                stepped.tick_tstate();
+            }
+            let place = |m: &Sg1000| (m.cpu_tstates, m.native_frame_ready, m.cadence_hc);
+            assert_eq!(
+                place(&ahead),
+                place(&stepped),
+                "seed {seed}, turn {turn}: where it stopped"
+            );
+            assert!(
+                postcard::to_allocvec(&ahead).expect("saves")
+                    == postcard::to_allocvec(&stepped).expect("saves"),
+                "seed {seed}, turn {turn}: saved state"
+            );
+            assert!(
+                ahead.framebuffer() == stepped.framebuffer(),
+                "seed {seed}, turn {turn}: picture"
+            );
+            if stepped.native_frame_ready || rng(20) == 0 {
+                frames += u32::from(stepped.native_frame_ready);
+                let sound = stepped.take_audio_buffer();
+                assert_eq!(ahead.take_audio_buffer(), sound);
+                heard += sound.iter().filter(|&&sample| sample != 0.0).count();
+            }
+        }
+        let pc = stepped.cpu.regs.pc;
+        assert!(pc < 0x2000, "seed {seed} left its program: {pc:04X}");
+        let interrupts = u32::from(u16::from_le_bytes([
+            stepped.mem_read(0xC200),
+            stepped.mem_read(0xC201),
+        ]));
+        (frames, interrupts, heard)
+    }
+
+    /// Random use of the VDP, PSG and controllers, with delays and HALTs, under the
+    /// VDP's interrupt and the pause button's.
+    fn random_rom(rng: &mut impl FnMut(u64) -> u64) -> Vec<u8> {
+        fn out(code: &mut Vec<u8>, port: u8, value: u8) {
+            code.extend([0x3E, value, 0xD3, port]); // LD A,value : OUT (port),A
+        }
+        let mut rom = vec![0; 0x2000];
+        rom[..3].copy_from_slice(&[0xC3, 0x00, 0x01]); // JP $0100
+        let mut code = vec![0x31, 0xF0, 0xC3, 0xED, 0x56]; // LD SP,$C3F0 : IM 1
+        for value in [0xE0, 0x81] {
+            out(&mut code, 0xBF, value); // Display and VDP interrupt on
+        }
+        code.push(0xFB); // EI
+        let start = 0x100 + code.len() as u16;
+        while code.len() < 0x1A00 {
+            match rng(16) {
+                0 | 1 => out(&mut code, 0xBE, rng(256) as u8), // VRAM
+                2 | 3 => {
+                    // A VDP register, with its interrupt mostly on, or an address
+                    let register = rng(8) as u8;
+                    let value = match register {
+                        1 => [0x60, 0x60, 0x60, 0x40][rng(4) as usize] | rng(4) as u8,
+                        _ => rng(256) as u8,
+                    };
+                    let command = [0x80 | register, rng(0x80) as u8][rng(2) as usize];
+                    out(&mut code, 0xBF, value);
+                    out(&mut code, 0xBF, command);
+                }
+                4 | 5 => out(&mut code, 0x7F, rng(256) as u8), // PSG
+                6 | 7 => {
+                    let ports = [0xBE, 0xBF, 0xC0, 0xC1];
+                    let port = ports[rng(ports.len() as u64) as usize];
+                    code.extend([0xDB, port, 0x32, rng(256) as u8, 0xC0]);
+                }
+                8 => {
+                    // Make sure of an interrupt, then HALT: DI : IN A,(status)
+                    code.extend([0xF3, 0xDB, 0xBF]);
+                    for value in [0xE0, 0x81] {
+                        out(&mut code, 0xBF, value);
+                    }
+                    code.extend([0xFB, 0x76]); // EI : HALT
+                }
+                9 => code.push([0xF3, 0xFB, 0xFB][rng(3) as usize]), // DI or EI
+                // LD B,n : DJNZ
+                _ => code.extend([0x06, 1 + rng(255) as u8, 0x10, 0xFE]),
+            }
+        }
+        let [lo, hi] = start.to_le_bytes();
+        code.extend([0xC3, lo, hi]);
+        rom[0x100..0x100 + code.len()].copy_from_slice(&code);
+        rom[0x38..0x3B].copy_from_slice(&[0xC3, 0x00, 0x1D]); // JP $1D00
+        rom[0x66..0x68].copy_from_slice(&[0xED, 0x45]); // RETN
+        // Count the interrupt, read the VDP's status and return.
+        // PUSH AF : PUSH HL : LD HL,(n) : INC HL : LD (n),HL : IN A,(status)
+        let mut handler = vec![
+            0xF5, 0xE5, 0x2A, 0x00, 0xC2, 0x23, 0x22, 0x00, 0xC2, 0xDB, 0xBF,
+        ];
+        handler.extend([0xE1, 0xF1, 0xFB, 0xC9]); // POP HL : POP AF : return
+        rom[0x1D00..0x1D00 + handler.len()].copy_from_slice(&handler);
+        rom
     }
 }
 
