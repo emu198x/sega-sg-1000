@@ -106,7 +106,7 @@ fn specimen(model: Model) -> Sg1000Runtime {
     runtime.set_time(MachineTime::new(time));
     runtime
 }
-// Test-only original envelope encoder; production always writes v6.
+// Test-only original envelope encoder; production always writes the current version.
 fn legacy_snapshot(runtime: &Sg1000Runtime) -> Vec<u8> {
     postcard::to_allocvec(&(
         5_u16,
@@ -119,6 +119,29 @@ fn legacy_snapshot(runtime: &Sg1000Runtime) -> Vec<u8> {
 fn continuation(runtime: &mut Sg1000Runtime) -> Vec<u8> {
     let fields: Vec<_> = (0..3).map(|_| field(runtime)).collect();
     postcard::to_allocvec(&(fields, legacy_snapshot(runtime))).expect("output")
+}
+/// Checks a state or continuation against a frozen one, but for the noise
+/// generator. They were frozen when the SN76489's fixed noise rates were
+/// nearly twice too fast (emu198x/emu198x#211), so its counter, shift register
+/// and levels have moved on by a different amount since. They are saved side by
+/// side, in five bytes at most.
+fn assert_same_but_noise(actual: &[u8], expected: &[u8], what: &str) {
+    let same = |(a, b): &(&u8, &u8)| a == b;
+    let before = actual.iter().zip(expected).take_while(same).count();
+    let after = (actual[before..].iter().rev())
+        .zip(expected[before..].iter().rev())
+        .take_while(same)
+        .count();
+    let changed = actual.len().max(expected.len()) - before - after;
+    assert!(changed <= 5, "{what}: {changed} bytes differ from {before}");
+}
+/// The same for a continuation, whose state follows its fields.
+fn assert_continues_as(actual: &[u8], expected: &[u8], what: &str) {
+    type Fields = Vec<(u64, emu198x_shell::CapturedFrame, Vec<u32>)>;
+    let [(fields, state), (old_fields, old_state)] = [actual, expected]
+        .map(|bytes| postcard::from_bytes::<(Fields, Vec<u8>)>(bytes).expect("continuation"));
+    assert!(fields == old_fields, "{what}: pixels, audio and clocks");
+    assert_same_but_noise(&state, &old_state, what);
 }
 #[test]
 fn original_v5_states_and_native_continuations_are_exact() {
@@ -160,28 +183,35 @@ fn original_v5_states_and_native_continuations_are_exact() {
             .expect("original state");
         let expected = std::fs::read(root.join(format!("{}.output", model.model_id())))
             .expect("original output");
-        assert!(saved == original, "original state bytes");
-        assert!(output == expected, "direct continuation");
+        assert_same_but_noise(&saved, &original, "original state");
+        assert_continues_as(&output, &expected, "direct continuation");
         let mut restored = Sg1000Runtime::blank(model);
         restored.restore(&original).expect("restore");
         assert!(legacy_snapshot(&restored) == original, "original envelope");
-        assert!(
-            continuation(&mut restored) == expected,
-            "first resumed pixels/audio/clocks/final state"
+        // Version 6 wrote the same bytes for an NTSC machine.
+        let mut v6 = original.clone();
+        v6[0] = 6;
+        let mut restored_v6 = Sg1000Runtime::blank(model);
+        restored_v6.restore(&v6).expect("restore v6");
+        assert!(legacy_snapshot(&restored_v6) == original, "v6 envelope");
+        assert_continues_as(
+            &continuation(&mut restored),
+            &expected,
+            "resumed continuation",
         );
     }
 }
 
 #[test]
-fn corrected_pal_v6_retains_partial_field_continuation() {
+fn corrected_pal_retains_partial_field_continuation() {
     let mut live = specimen(Model::Sg1000Pal);
-    let saved = live.snapshot().expect("v6");
+    let saved = live.snapshot().expect("save");
     assert_eq!(
         postcard::take_from_bytes::<u16>(&saved).expect("version").0,
-        6
+        7
     );
     let mut restored = Sg1000Runtime::blank(Model::Sg1000Pal);
-    restored.restore(&saved).expect("restore v6");
+    restored.restore(&saved).expect("restore");
     assert!(restored.snapshot().expect("same envelope") == saved);
     assert!(
         continuation(&mut live) == continuation(&mut restored),
