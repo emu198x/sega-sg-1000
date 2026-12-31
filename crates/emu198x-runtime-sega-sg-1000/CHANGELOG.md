@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.4](https://github.com/emu198x/sega-sg-1000/compare/emu198x-runtime-sega-sg-1000-v0.54.3...emu198x-runtime-sega-sg-1000-v0.54.4) - 2026-12-31
+
+### Fixed
+
+- play noise at the right speed on the SG-1000
+
 ## [0.54.3](https://github.com/emu198x/sega-sg-1000/compare/emu198x-runtime-sega-sg-1000-v0.54.2...emu198x-runtime-sega-sg-1000-v0.54.3) - 2026-12-30
 
 ### Performance
