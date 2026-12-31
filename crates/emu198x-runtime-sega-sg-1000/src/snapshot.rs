@@ -21,7 +21,11 @@ use crate::runtime::Sg1000Runtime;
 /// Restoring it would resume into a geometry the machine disagrees with, and
 /// silently — so the version check rejects it instead.
 // V6 changes PAL phase units and clock configuration; v5 NTSC remains exact.
-const SNAPSHOT_VERSION: u16 = 6;
+// Version 7 marks saves whose SN76489 holds its noise clock's level
+// (emu198x/emu198x#211), in a bit that version 6 left clear. An earlier
+// release may not be able to read it. The layout is the same, and an older
+// save loads with the clock low.
+const SNAPSHOT_VERSION: u16 = 7;
 
 /// Borrowing envelope used during encode — avoids cloning the live machine.
 #[derive(Serialize)]
@@ -59,14 +63,16 @@ pub(crate) fn decode(runtime: &mut Sg1000Runtime, bytes: &[u8]) -> Result<(), Ma
             reason: format!("decode failed: {reason}"),
         }
     })?;
-    if version != SNAPSHOT_VERSION && version != 5 {
+    if !(5..=SNAPSHOT_VERSION).contains(&version) {
         return Err(MachineError::InvalidSnapshot {
-            reason: format!("unsupported snapshot version {version}; expected {SNAPSHOT_VERSION}"),
+            reason: format!(
+                "unsupported snapshot version {version}; expected 5 to {SNAPSHOT_VERSION}"
+            ),
         });
     }
     if version == 5 && runtime.model() == crate::Model::Sg1000Pal {
         return Err(MachineError::InvalidSnapshot {
-            reason: "v5 PAL saves use the old clock/phase model; expected v6".into(),
+            reason: "v5 PAL saves use the old clock/phase model; expected v6 or later".into(),
         });
     }
     let snapshot: Sg1000RuntimeSnapshotV3 =
