@@ -25,7 +25,11 @@ use crate::runtime::Sg1000Runtime;
 // (emu198x/emu198x#211), in a bit that version 6 left clear. An earlier
 // release may not be able to read it. The layout is the same, and an older
 // save loads with the clock low.
-const SNAPSHOT_VERSION: u16 = 7;
+// Version 8 adds the cartridge's type and any RAM of its own, at the end
+// (emu198x/emu198x#223). Older saves have neither.
+const SNAPSHOT_VERSION: u16 = 8;
+/// What version 8 adds to a save, for a plain cartridge: type 0 and no RAM.
+const PLAIN_CARTRIDGE: [u8; 2] = [0, 0];
 
 /// Borrowing envelope used during encode — avoids cloning the live machine.
 #[derive(Serialize)]
@@ -75,6 +79,10 @@ pub(crate) fn decode(runtime: &mut Sg1000Runtime, bytes: &[u8]) -> Result<(), Ma
             reason: "v5 PAL saves use the old clock/phase model; expected v6 or later".into(),
         });
     }
+    // Before version 8 every cartridge ran as a plain one, so an older save
+    // carries on as one. A reset goes by its ROM again.
+    let upgraded = (version < 8).then(|| [bytes, &PLAIN_CARTRIDGE].concat());
+    let bytes = upgraded.as_deref().unwrap_or(bytes);
     let snapshot: Sg1000RuntimeSnapshotV3 =
         postcard::from_bytes(bytes).map_err(|reason| MachineError::InvalidSnapshot {
             reason: format!("decode failed: {reason}"),
@@ -106,6 +114,9 @@ pub(crate) fn decode(runtime: &mut Sg1000Runtime, bytes: &[u8]) -> Result<(), Ma
         .map_err(|reason| MachineError::InvalidSnapshot { reason })?;
     runtime.set_time(MachineTime::new(snapshot.time));
     runtime.set_machine(machine);
+    if version < 8 {
+        runtime.identify_cartridge();
+    }
     Ok(())
 }
 
@@ -156,3 +167,7 @@ mod tests {
 #[cfg(test)]
 #[path = "snapshot_validation_tests.rs"]
 mod validation_tests;
+
+#[cfg(test)]
+#[path = "cartridge_type_tests.rs"]
+mod cartridge_type_tests;

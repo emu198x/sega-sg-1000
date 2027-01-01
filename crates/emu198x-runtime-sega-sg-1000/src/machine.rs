@@ -1,6 +1,6 @@
 //! Closed dispatch between fixed console configurations.
 use crate::Model;
-use emu198x_common_sega_sg_1000::{ControllerState, IoEvent, Sg1000};
+use emu198x_common_sega_sg_1000::{CartridgeType, ControllerState, IoEvent, Sg1000};
 use emu198x_zilog_z80::{Z80, Z80Stepper};
 pub enum Sg1000Machine {
     Ntsc(emu198x_machine_sega_sg_1000_ntsc::Sg1000),
@@ -15,12 +15,16 @@ impl Sg1000Machine {
             Self::Ii(m) => m.machine_id(),
         }
     }
-    pub(crate) fn new(model: Model, cart: Vec<u8>) -> Self {
+    pub(crate) fn new(model: Model, cart: Vec<u8>, kind: CartridgeType) -> Self {
         match model {
-            Model::Sg1000Ntsc => Self::Ntsc(emu198x_machine_sega_sg_1000_ntsc::Sg1000::new(cart)),
-            Model::Sg1000Pal => Self::Pal(emu198x_machine_sega_sg_1000_pal::Sg1000::new(cart)),
+            Model::Sg1000Ntsc => Self::Ntsc(
+                emu198x_machine_sega_sg_1000_ntsc::Sg1000::with_cartridge(cart, kind),
+            ),
+            Model::Sg1000Pal => Self::Pal(
+                emu198x_machine_sega_sg_1000_pal::Sg1000::with_cartridge(cart, kind),
+            ),
             Model::Sg1000IiNtsc => {
-                Self::Ii(emu198x_machine_sega_sg_1000_ii_ntsc::Sg1000::new(cart))
+                Self::Ii(emu198x_machine_sega_sg_1000_ii_ntsc::Sg1000::with_cartridge(cart, kind))
             }
         }
     }

@@ -1,4 +1,4 @@
-use emu198x_runtime_sega_sg_1000::{Model, Sg1000Runtime};
+use emu198x_runtime_sega_sg_1000::{CartridgeType, Model, Sg1000Runtime};
 use emu198x_shell::{
     HostIo, MachineCore, MachineError, MediaImage, MediaKind, MediaSet, NullAudioSink,
     NullFrameSink, NullTraceSink,
@@ -109,5 +109,37 @@ fn old_unchecked_snapshot_images_remain_restorable() {
         let mut restored = Sg1000Runtime::blank(model);
         restored.restore(&state).expect("legacy restore");
         assert_eq!(restored.snapshot().expect("unchanged legacy state"), state);
+    }
+}
+
+#[test]
+fn a_named_cartridge_type_is_used_and_kept() {
+    use emu198x_shell::{FamilyRuntime, FirmwareSet};
+    let image = |name: &'static str| {
+        MediaImage::new("cartridge-1", MediaKind::Cartridge, &[0x76; 0x8000]).cart_type(name)
+    };
+    for model in Model::ALL {
+        let mut runtime = runtime(model);
+        assert!(runtime.cartridge_types().contains(&"ram-8k"));
+        let mut media = MediaSet::new();
+        media.push(image("ram-8k"));
+        runtime.load_media(&media).expect("named type");
+        let other = runtime
+            .replacement(model, &FirmwareSet::new())
+            .expect("another console");
+        for runtime in [&runtime, &other] {
+            let machine = runtime.machine().expect("machine");
+            assert_eq!(machine.cartridge_type(), CartridgeType::Ram8K);
+        }
+        let before = runtime.snapshot().expect("before");
+        let mut media = MediaSet::new();
+        media.push(image("sega"));
+        let error = runtime.load_media(&media).expect_err("unknown type");
+        assert!(error.to_string().contains("plain | ram-2k"), "{error}");
+        assert_eq!(runtime.snapshot().expect("unchanged"), before);
+        // With no name, an image nobody knows is plain.
+        load(&mut runtime, &[0x76; 0x8000]).expect("no name");
+        let machine = runtime.machine().expect("machine");
+        assert_eq!(machine.cartridge_type(), CartridgeType::Plain);
     }
 }
