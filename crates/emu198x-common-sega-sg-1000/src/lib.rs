@@ -29,6 +29,8 @@
 //! | `$0000-$BFFF` | Cartridge ROM (up to 48 KB)           |
 //! | `$C000-$FFFF` | 1 KB RAM, mirrored every 1 KB         |
 //!
+//! A few cartridges add RAM of their own: see [`CartridgeType`].
+//!
 //! # I/O map
 //!
 //! | Port range    | R/W   | Function                              |
@@ -59,6 +61,9 @@ use emu198x_z80_cadence::Z80Machine;
 use emu198x_zilog_z80::{BusOp, Z80};
 use serde::{Deserialize, Serialize};
 use serde_big_array::BigArray;
+
+mod cartridge;
+pub use cartridge::CartridgeType;
 
 /// VDP dot ticks per CPU T-state, numerator.
 const VDP_DOT_PHASE_NUMERATOR: u32 = 3;
@@ -196,6 +201,10 @@ pub struct Sg1000 {
     /// When `Some`, every I/O port access is appended here (debug trace).
     #[serde(skip)]
     io_trace: Option<Vec<IoEvent>>,
+    // Last, so a save from before cartridge types is this one without its end.
+    cartridge_type: CartridgeType,
+    /// RAM on the cartridge or its adapter, [`CartridgeType::ram_size`] bytes.
+    cartridge_ram: Vec<u8>,
 }
 
 impl Sg1000 {
@@ -215,6 +224,9 @@ impl Sg1000 {
         {
             return Err("saved SG-1000 board, phase or video geometry does not match the selected configuration".into());
         }
+        if self.cartridge_ram.len() != self.cartridge_type.ram_size() {
+            return Err("saved SG-1000 cartridge RAM does not match the cartridge's type".into());
+        }
         Ok(())
     }
 
@@ -224,9 +236,27 @@ impl Sg1000 {
         &self.cart_rom
     }
 
-    /// Create a new SG-1000 with the given cartridge ROM.
+    /// What the cartridge has besides its ROM.
+    #[must_use]
+    pub fn cartridge_type(&self) -> CartridgeType {
+        self.cartridge_type
+    }
+
+    /// Create a new SG-1000 with the given cartridge ROM, whose type is
+    /// [`CartridgeType::identify`]'s.
     #[must_use]
     pub fn new(cart_rom: Vec<u8>, region: Sg1000Region) -> Self {
+        let cartridge_type = CartridgeType::identify(&cart_rom);
+        Self::with_cartridge(cart_rom, cartridge_type, region)
+    }
+
+    /// Create a new SG-1000 with a cartridge of the given type.
+    #[must_use]
+    pub fn with_cartridge(
+        cart_rom: Vec<u8>,
+        cartridge_type: CartridgeType,
+        region: Sg1000Region,
+    ) -> Self {
         let vdp_region = match region {
             Sg1000Region::Ntsc => VdpRegion::Ntsc,
             Sg1000Region::Pal => VdpRegion::Pal,
@@ -256,6 +286,8 @@ impl Sg1000 {
             frame_count: 0,
             native_frame_ready: false,
             io_trace: None,
+            cartridge_type,
+            cartridge_ram: vec![0; cartridge_type.ram_size()],
         }
     }
 
@@ -378,6 +410,9 @@ impl Sg1000 {
     }
 
     fn mem_read(&self, addr: u16) -> u8 {
+        if let Some(offset) = self.cartridge_type.ram_offset(addr) {
+            return self.cartridge_ram[offset];
+        }
         match addr {
             0x0000..=0xBFFF => {
                 let idx = addr as usize;
@@ -392,7 +427,9 @@ impl Sg1000 {
     }
 
     fn mem_write(&mut self, addr: u16, data: u8) {
-        if (0xC000..=0xFFFF).contains(&addr) {
+        if let Some(offset) = self.cartridge_type.ram_offset(addr) {
+            self.cartridge_ram[offset] = data;
+        } else if (0xC000..=0xFFFF).contains(&addr) {
             self.ram[(addr & 0x03FF) as usize] = data;
         }
     }
