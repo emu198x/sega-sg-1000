@@ -108,13 +108,16 @@ fn specimen(model: Model) -> Sg1000Runtime {
 }
 // Test-only original envelope encoder; production always writes the current version.
 fn legacy_snapshot(runtime: &Sg1000Runtime) -> Vec<u8> {
-    postcard::to_allocvec(&(
+    let mut bytes = postcard::to_allocvec(&(
         5_u16,
         runtime.time().get(),
         runtime.model().model_id(),
         runtime.machine().map(|m| m.state()),
     ))
-    .expect("legacy envelope")
+    .expect("legacy envelope");
+    // Version 8 added a plain cartridge's type and absent RAM to the end.
+    assert_eq!(bytes.split_off(bytes.len() - 2), [0, 0]);
+    bytes
 }
 fn continuation(runtime: &mut Sg1000Runtime) -> Vec<u8> {
     let fields: Vec<_> = (0..3).map(|_| field(runtime)).collect();
@@ -188,12 +191,14 @@ fn original_v5_states_and_native_continuations_are_exact() {
         let mut restored = Sg1000Runtime::blank(model);
         restored.restore(&original).expect("restore");
         assert!(legacy_snapshot(&restored) == original, "original envelope");
-        // Version 6 wrote the same bytes for an NTSC machine.
-        let mut v6 = original.clone();
-        v6[0] = 6;
-        let mut restored_v6 = Sg1000Runtime::blank(model);
-        restored_v6.restore(&v6).expect("restore v6");
-        assert!(legacy_snapshot(&restored_v6) == original, "v6 envelope");
+        // Versions 6 and 7 wrote the same bytes for an NTSC machine.
+        for version in [6, 7] {
+            let mut later = original.clone();
+            later[0] = version;
+            let mut restored = Sg1000Runtime::blank(model);
+            restored.restore(&later).expect("restore later version");
+            assert!(legacy_snapshot(&restored) == original, "v{version}");
+        }
         assert_continues_as(
             &continuation(&mut restored),
             &expected,
@@ -208,7 +213,7 @@ fn corrected_pal_retains_partial_field_continuation() {
     let saved = live.snapshot().expect("save");
     assert_eq!(
         postcard::take_from_bytes::<u16>(&saved).expect("version").0,
-        7
+        8
     );
     let mut restored = Sg1000Runtime::blank(Model::Sg1000Pal);
     restored.restore(&saved).expect("restore");

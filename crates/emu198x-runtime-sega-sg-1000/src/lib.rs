@@ -10,7 +10,7 @@ mod queries;
 mod runtime;
 mod snapshot;
 
-pub use emu198x_common_sega_sg_1000::Sg1000Region;
+pub use emu198x_common_sega_sg_1000::{CartridgeType, Sg1000Region};
 pub use profiles::{Model, profile_for, profiles};
 pub use queries::Sg1000SessionQueryProvider;
 pub use runtime::Sg1000Runtime;

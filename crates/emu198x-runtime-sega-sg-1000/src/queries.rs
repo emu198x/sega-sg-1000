@@ -8,6 +8,7 @@ use crate::runtime::Sg1000Runtime;
 
 pub(crate) const SG1000_QUERY_PATHS: &[&str] = &[
     "cartridge.loaded",
+    "cartridge.type",
     "cpu.pc",
     "cpu.tstates",
     "machine.frame_count",
@@ -40,6 +41,9 @@ impl SessionQueryProvider<Sg1000Runtime> for Sg1000SessionQueryProvider {
     ) -> Result<Option<QueryResult>, QueryError> {
         let value = match path {
             "cartridge.loaded" => json!(machine.cart_bytes().is_some()),
+            "cartridge.type" => {
+                json!(loaded(machine, path)?.cartridge_type().name())
+            }
             "machine.region" => json!(format!("{:?}", machine.model().region())),
             "machine.frame_count" => {
                 json!(machine.machine().map_or(0, |m| m.frame_count()))

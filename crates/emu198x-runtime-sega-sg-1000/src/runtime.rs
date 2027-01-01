@@ -5,10 +5,11 @@
 //! a cartridge ROM.
 
 use crate::Sg1000Machine as Sg1000;
+use emu198x_common_sega_sg_1000::CartridgeType;
 use emu198x_shell::{
     AudioPacket, CapabilitySet, ControlCommand, FramePacket, HostIo, MachineCore, MachineError,
-    MachineProfile, MachineTime, MediaKind, MediaSet, PixelFormat, ResetKind, RunResult,
-    StopReason,
+    MachineProfile, MachineTime, MediaImage, MediaKind, MediaSet, PixelFormat, ResetKind,
+    RunResult, StopReason,
 };
 
 use crate::input::apply_input_event;
@@ -17,7 +18,8 @@ use crate::snapshot;
 use emu198x_shell::display::Display;
 
 const AUDIO_SAMPLE_RATE: u32 = 48_000;
-// The current flat mapper cannot expose bytes beyond this window.
+// The console gives a cartridge no more than this, and none I know of has
+// banked ROM.
 const LINEAR_CARTRIDGE_BYTES: usize = 49152;
 
 pub struct Sg1000Runtime {
@@ -25,6 +27,7 @@ pub struct Sg1000Runtime {
     model: Model,
     machine: Option<Sg1000>,
     cart_bytes: Option<Vec<u8>>,
+    cart_type: CartridgeType,
     time: MachineTime,
     rgba_framebuffer: Vec<u8>,
     rgba_width: u32,
@@ -39,6 +42,7 @@ impl Sg1000Runtime {
             model,
             machine: None,
             cart_bytes: None,
+            cart_type: CartridgeType::Plain,
             time: MachineTime::default(),
             rgba_framebuffer: Vec::new(),
             rgba_width: 0,
@@ -57,6 +61,13 @@ impl Sg1000Runtime {
     /// Insert a cartridge (replaces any existing). Constructs the
     /// underlying machine.
     pub fn insert_cartridge(&mut self, rom: Vec<u8>) {
+        self.insert_cartridge_as(rom, None);
+    }
+
+    /// Insert a cartridge as the type the caller names. With none named, a
+    /// known game's ROM gets its own type and any other is plain.
+    pub fn insert_cartridge_as(&mut self, rom: Vec<u8>, cart_type: Option<CartridgeType>) {
+        self.cart_type = cart_type.unwrap_or_else(|| CartridgeType::identify(&rom));
         self.cart_bytes = Some(rom);
         self.rebuild_machine();
     }
@@ -89,6 +100,12 @@ impl Sg1000Runtime {
         self.cart_bytes.as_deref()
     }
 
+    /// Forget a restored machine's cartridge type and go by its ROM from the
+    /// next reset. For saves older than cartridge types.
+    pub(crate) fn identify_cartridge(&mut self) {
+        self.cart_type = CartridgeType::identify(self.cart_bytes().unwrap_or_default());
+    }
+
     /// Install a machine restored from a snapshot, re-deriving the host RGBA
     /// framebuffer from its live state. Replaces the cold-boot rebuild on the
     /// restore path so the resumed machine keeps its CPU/VDP/PSG/RAM state.
@@ -102,6 +119,7 @@ impl Sg1000Runtime {
         }
         // Reset/replacement must use the restored images, not stale host caches.
         self.cart_bytes = machine.as_ref().map(|m| m.cartridge_rom().to_vec());
+        self.cart_type = (machine.as_ref()).map_or_else(Default::default, |m| m.cartridge_type());
         self.machine = machine;
         self.update_rgba_framebuffer();
     }
@@ -111,7 +129,7 @@ impl Sg1000Runtime {
             self.machine = None;
             return;
         };
-        let machine = Sg1000::new(self.model, rom);
+        let machine = Sg1000::new(self.model, rom, self.cart_type);
         let width = machine.framebuffer_width();
         let height = machine.framebuffer_height();
         self.rgba_width = width;
@@ -132,6 +150,19 @@ impl Sg1000Runtime {
             *bytes = pixel.rotate_left(8).to_be_bytes();
         }
     }
+}
+
+/// The cartridge type an image's caller named, if any.
+fn cartridge_type(image: &MediaImage<'_>) -> Result<Option<CartridgeType>, MachineError> {
+    image
+        .cart_type
+        .as_deref()
+        .map(str::parse)
+        .transpose()
+        .map_err(|reason| MachineError::InvalidMedia {
+            slot: image.slot.to_string(),
+            reason,
+        })
 }
 
 impl emu198x_shell::FamilyRuntime for Sg1000Runtime {
@@ -171,7 +202,7 @@ impl emu198x_shell::FamilyRuntime for Sg1000Runtime {
     ) -> Result<Self, MachineError> {
         let mut replacement = Self::from_firmware(model, firmware)?;
         if let Some(cart) = &self.cart_bytes {
-            replacement.insert_cartridge(cart.clone());
+            replacement.insert_cartridge_as(cart.clone(), Some(self.cart_type));
         }
         Ok(replacement)
     }
@@ -288,6 +319,7 @@ impl MachineCore for Sg1000Runtime {
                             ),
                         });
                     }
+                    cartridge_type(image)?;
                 }
                 (slot, MediaKind::Cartridge) => {
                     return Err(MachineError::UnknownMediaSlot {
@@ -301,9 +333,13 @@ impl MachineCore for Sg1000Runtime {
         }
         // Preflight the entire request before replacing a running cartridge.
         for image in &media.images {
-            self.insert_cartridge(image.bytes.to_vec());
+            self.insert_cartridge_as(image.bytes.to_vec(), cartridge_type(image)?);
         }
         Ok(())
+    }
+
+    fn cartridge_types(&self) -> &'static [&'static str] {
+        &CartridgeType::NAMES
     }
 
     fn run_frame(&mut self, host: &mut HostIo<'_>) -> Result<RunResult, MachineError> {
