@@ -1,5 +1,5 @@
 //! Fixed board bindings over the unchanged serialized engine.
-use crate::{ControllerState, IoEvent, Sg1000, Sg1000Region};
+use crate::{CartridgeType, ControllerState, IoEvent, Sg1000, Sg1000Region};
 use emu198x_zilog_z80::{Z80, Z80Stepper};
 use std::{marker::PhantomData, ops::Deref};
 pub trait Configuration {
@@ -17,6 +17,13 @@ impl<C: Configuration> Sg1000Core<C> {
     pub fn new(cart: Vec<u8>) -> Self {
         Self {
             inner: Sg1000::new(cart, C::REGION),
+            configuration: PhantomData,
+        }
+    }
+    /// A console with a cartridge of the given type.
+    pub fn with_cartridge(cart: Vec<u8>, cartridge_type: CartridgeType) -> Self {
+        Self {
+            inner: Sg1000::with_cartridge(cart, cartridge_type, C::REGION),
             configuration: PhantomData,
         }
     }
