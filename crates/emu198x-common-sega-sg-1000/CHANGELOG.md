@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.8](https://github.com/emu198x/sega-sg-1000/compare/emu198x-common-sega-sg-1000-v0.53.7...emu198x-common-sega-sg-1000-v0.53.8) - 2027-01-02
+
+### Added
+
+- *(common)* give SG-1000 cartridges with their own RAM that RAM
+
 ## [0.53.7](https://github.com/emu198x/sega-sg-1000/compare/emu198x-common-sega-sg-1000-v0.53.6...emu198x-common-sega-sg-1000-v0.53.7) - 2026-12-31
 
 ### Fixed
